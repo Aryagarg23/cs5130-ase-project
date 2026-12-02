@@ -1,0 +1,3 @@
+"""Stormcloud distributed evidence backend."""
+
+__version__ = "1.0.0"
