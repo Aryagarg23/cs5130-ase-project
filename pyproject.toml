@@ -1,0 +1,9 @@
+[project]
+name = "cs5130-ase-project"
+version = "1.0.0"
+description = "Replicating TOGLL-style oracle generation and test-case prioritization on a real Python backend"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = [".", "subjects"]
+testpaths = ["ase/tests", "subjects/tests"]

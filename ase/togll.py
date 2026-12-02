@@ -17,7 +17,10 @@ Here, for each target module:
   llm_ok  llm with every test function that fails on the original code removed (TOGLL
           keeps only correct oracles before measuring strength)
 
-Usage: python ase/togll.py  -> ase/results/togll.json
+The four subject modules and their developer tests are copied from Stormcloud into
+subjects/ (they need only the standard library and pydantic), so this runs without it.
+
+Usage: python -m ase.togll  -> results/togll.json
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -35,15 +39,16 @@ from pathlib import Path
 
 from ase.mutate import mutants
 
-REPO = Path(__file__).resolve().parents[1]
-OUT = REPO / "ase" / "results"
-GEN = REPO / "ase" / "togll_generated"
-PY = os.environ.get("ASE_PYTHON", str(REPO / ".ase-suite" / "bin" / "python"))
+ROOT = Path(__file__).resolve().parents[1]
+SUBJECTS = ROOT / "subjects"
+OUT = ROOT / "results"
+GEN = ROOT / "togll_generated"
+PY = os.environ.get("ASE_PYTHON", sys.executable)
 TARGETS = {
-    "log_scrub": "tests/test_log_scrub.py",
-    "nlp": "tests/test_nlp.py",
-    "tagging_input": "tests/test_tagging_input.py",
-    "evidence": "tests/test_evidence.py",
+    "log_scrub": "subjects/tests/test_log_scrub.py",
+    "nlp": "subjects/tests/test_nlp.py",
+    "tagging_input": "subjects/tests/test_tagging_input.py",
+    "evidence": "subjects/tests/test_evidence.py",
 }
 WORKERS = 8
 
@@ -174,7 +179,7 @@ def run_files(src_root: Path, test_dir: Path, junit: Path) -> dict[str, dict[str
 
 
 def evaluate(name: str, files: dict[str, str]) -> dict:
-    module_path = REPO / "src" / "stormcloud" / f"{name}.py"
+    module_path = SUBJECTS / "stormcloud" / f"{name}.py"
     module_src = module_path.read_text()
     with tempfile.TemporaryDirectory(prefix=f"togll-{name}-") as tmp:
         tmp = Path(tmp)
@@ -185,7 +190,7 @@ def evaluate(name: str, files: dict[str, str]) -> dict:
         roots = []
         for w in range(WORKERS):
             r = tmp / f"src{w}"
-            shutil.copytree(REPO / "src", r)
+            shutil.copytree(SUBJECTS / "stormcloud", r / "stormcloud")
             roots.append(r)
 
         baseline = run_files(roots[0], tdir, tmp / "base.xml")
@@ -241,10 +246,10 @@ def main() -> None:
     GEN.mkdir(parents=True, exist_ok=True)
     report = {}
     for name, test_path in TARGETS.items():
-        dev = (REPO / test_path).read_text()
+        dev = (ROOT / test_path).read_text()
         prefix = strip_oracles(dev)
         (GEN / f"test_prefix_{name}.py").write_text(prefix)
-        module_src = (REPO / "src" / "stormcloud" / f"{name}.py").read_text()
+        module_src = (SUBJECTS / "stormcloud" / f"{name}.py").read_text()
         llm = generate_llm_tests(name, module_src, prefix, test_path)
 
         # correctness pass: which generated test functions fail on the original code
@@ -252,7 +257,7 @@ def main() -> None:
             tdir = Path(tmp) / "t"
             tdir.mkdir()
             (tdir / f"test_llm_{name}.py").write_text(llm)
-            res = run_files(REPO / "src", tdir, Path(tmp) / "c.xml").get(f"test_llm_{name}", {})
+            res = run_files(SUBJECTS, tdir, Path(tmp) / "c.xml").get(f"test_llm_{name}", {})
         false_pos = {fn for fn, ok in res.items() if not ok}
         llm_ok = drop_tests(llm, false_pos)
         (GEN / f"test_llmok_{name}.py").write_text(llm_ok)

@@ -56,7 +56,7 @@ def _module_calls(src: str, module_names: set[str]) -> Counter:
 def test_generated_oracles_call_the_code_under_test_exactly_as_the_prefix_does():
     # The comparison with developer oracles is only fair if the LLM added checks, not
     # extra exercise of the module: same calls into stormcloud, same counts.
-    gen = Path(__file__).resolve().parents[1] / "togll_generated"
+    gen = Path(__file__).resolve().parents[2] / "togll_generated"
     for name in TARGETS:
         prefix = (gen / f"test_prefix_{name}.py").read_text()
         llm = (gen / f"test_llm_{name}.py").read_text()

@@ -9,7 +9,7 @@ import pytest
 
 from ase.mutate import count_sites, mutants
 
-SRC = Path(__file__).resolve().parents[2] / "src" / "stormcloud"
+SRC = Path(__file__).resolve().parents[2] / "subjects" / "stormcloud"
 TARGETS = ["log_scrub.py", "nlp.py", "tagging_input.py", "evidence.py"]
 
 

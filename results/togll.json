@@ -1,6 +1,6 @@
 {
  "log_scrub": {
-  "test_file": "tests/test_log_scrub.py",
+  "test_file": "subjects/tests/test_log_scrub.py",
   "test_functions": 4,
   "oracles": {
    "dev": 11,
@@ -270,7 +270,7 @@
   "union_dev_llmok": 47
  },
  "nlp": {
-  "test_file": "tests/test_nlp.py",
+  "test_file": "subjects/tests/test_nlp.py",
   "test_functions": 7,
   "oracles": {
    "dev": 42,
@@ -581,7 +581,7 @@
   "union_dev_llmok": 50
  },
  "tagging_input": {
-  "test_file": "tests/test_tagging_input.py",
+  "test_file": "subjects/tests/test_tagging_input.py",
   "test_functions": 3,
   "oracles": {
    "dev": 3,
@@ -823,7 +823,7 @@
   "union_dev_llmok": 43
  },
  "evidence": {
-  "test_file": "tests/test_evidence.py",
+  "test_file": "subjects/tests/test_evidence.py",
   "test_functions": 5,
   "oracles": {
    "dev": 13,
