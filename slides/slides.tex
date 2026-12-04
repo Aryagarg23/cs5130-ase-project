@@ -1,0 +1,245 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{default}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamerfont{frametitle}{series=\bfseries}
+\setbeamercolor{frametitle}{fg=black}
+\setbeamercolor{structure}{fg=black!75}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\input{../report/numbers}
+\graphicspath{{../report/figs/}}
+
+\title{LLM Test Oracles and Test-Case Prioritization\\on a Real Python Backend}
+\subtitle{A replication of TOGLL (ICSE 2025) and Cheng et al.\ (ISSTA 2024)}
+\author{Arya Garg}
+\institute{CS 5130 Advanced Software Engineering, University of Cincinnati\\[2pt]\small\texttt{github.com/Aryagarg23/cs5130-ase-project}}
+\date{}
+
+\begin{document}
+
+\frame{\titlepage}
+
+\begin{frame}{The project}
+\textbf{Type:} replication with adaptation.\\[4pt]
+I run the evaluation of two papers from the reading list on a new subject program.
+\vspace{6pt}
+\begin{itemize}
+\item \textbf{Subject:} Stormcloud, a Python research backend that I own.\\ About 1,560 pytest tests. CI runs on every pull request (PR).
+\item \textbf{Paper 1, TOGLL:} can an LLM write the checks in a test?
+\item \textbf{Paper 2, Cheng et al.:} which test order finds failures first?
+\end{itemize}
+\vspace{6pt}
+Everything re-runs with \texttt{make all}. Every number on these slides comes from \texttt{results/*.json}.
+\end{frame}
+
+\section{TOGLL}
+
+\begin{frame}{Paper 1: TOGLL (Hossain and Dwyer, ICSE 2025)}
+\begin{columns}[T]
+\column{0.5\textwidth}
+A test has two parts:
+\begin{itemize}
+\item \textbf{prefix:} set up and call the code
+\item \textbf{oracle:} the check (\texttt{assert}, expected exception)
+\end{itemize}
+TOGLL fine-tunes a 110M code model to write the oracle from the prefix, the method body and its Javadoc.
+\column{0.5\textwidth}
+How they score it:
+\begin{itemize}
+\item \textbf{Correctness:} does the oracle pass on correct code?
+\item \textbf{Strength:} how many mutants does it kill?
+\end{itemize}
+Results on 25 Java projects:
+\begin{itemize}
+\item kills 83\% of what EvoSuite's oracles kill
+\item kills 1,023 mutants that EvoSuite misses
+\item 25\% of assertions are false positives
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{My setup: the same question on my code}
+\begin{enumerate}
+\item \textbf{Subjects:} 4 modules and my own tests for them (\TDevfns{} test functions, \TDevoracles{} oracles).
+\item \textbf{Strip:} remove every oracle with an AST transformer. The expected value must not reach the model.
+\item \textbf{Generate:} Claude Haiku gets the module source and the prefix file. Zero-shot, no fine-tuning. Close to TOGLL's prompt P5.
+\item \textbf{Filter:} run the generated tests on correct code. Remove any test that fails.
+\item \textbf{Score:} \NMut{} one-change mutants. All oracle sets run on the same list.
+\end{enumerate}
+\vspace{4pt}
+\small Baseline: my hand-written oracles. TOGLL's baseline is EvoSuite.
+\end{frame}
+
+\begin{frame}[fragile]{Stripping: what the model sees}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\textbf{My test}
+\footnotesize
+\begin{verbatim}
+def test_scrub_text(...):
+    out = scrub_text("...api_key=K ...")
+    assert "api_key=K" not in out
+\end{verbatim}
+\normalsize\textbf{Prefix (to the model)}
+\footnotesize
+\begin{verbatim}
+def test_scrub_text(...):
+    out = scrub_text("...api_key=K ...")
+    _ = out
+\end{verbatim}
+\normalsize
+\column{0.48\textwidth}
+\textbf{Rules, each pinned by a unit test}
+\begin{itemize}
+\item \texttt{assert a == 3} becomes \texttt{\_ = a}
+\item \texttt{pytest.raises} becomes \texttt{try/except}, no exception type
+\item assert messages are dropped
+\item the reply must call the module exactly as the prefix does: the LLM adds checks, not inputs
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{TOGLL result: mutants killed}
+\centering
+\includegraphics[width=0.82\textwidth]{togll_kills.pdf}\\[2pt]
+\begin{tabular}{lcccc}
+\toprule
+& No oracles & Mine & LLM (filtered) & Both \\
+\midrule
+Killed of \NMut{} & \TPrefix{} (\PPrefix{}) & \TDev{} (\PDev{}) & \TLlmok{} (\PLlmok{}) & \TUnion{} (\PUnion{}) \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}[fragile]{What the LLM caught, and what it got wrong}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{Caught: \TLlmonly{} mutants mine missed}\\[2pt]
+\small
+\begin{verbatim}
+# mine
+assert "api_key=K" not in out
+# LLM
+assert out == "fetch failed for
+  https://x.test/p?api_key=...
+  refresh_token=... ok"
+\end{verbatim}
+\normalsize
+It checks the whole string, so a mutant that changes the marker fails.\\[2pt]
+Mine caught \TDevonly{} that the LLM missed.
+\column{0.5\textwidth}
+\textbf{Wrong: \TFp{} of \TLlmfns{} test functions}
+\begin{itemize}
+\item In \texttt{nlp}, it traced a tokenizer in its head.
+\item It expected \texttt{'12'}. The code returns \texttt{'12,'}.
+\item That test fails on \emph{every} mutant. Unfiltered, the LLM set ``kills'' \TLlm{}.
+\item So the filter is necessary, as in TOGLL.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\section{Prioritization}
+
+\begin{frame}{Paper 2: Cheng et al., ISSTA 2024}
+\textbf{Revisiting Test-Case Prioritization on Long-Running Test Suites}
+\begin{itemize}
+\item Test-case prioritization (TCP): order tests so that failures show up early.
+\item Dataset: 10 Java projects, CI test suites of 6.5 hours on average.
+\item 59 techniques, scored by \textbf{APFDc}: how early the failures come, in wall time. 1.0 = all failures first.
+\end{itemize}
+\vspace{4pt}
+Findings I test:
+\begin{itemize}
+\item random order: 0.50
+\item IR TF-IDF (git diff vs.\ test text): 0.65
+\item F9: dividing a score by test time (cost-cognizant) improves it
+\item F10: hybrids of test time and failure history do best
+\end{itemize}
+\end{frame}
+
+\begin{frame}{My setup: making faults from PR history}
+\begin{itemize}
+\item Stormcloud has no record of CI failures. So I make them from merged PRs.
+\item For a PR with base $B$ and head $H$, run the full suite twice:
+  \begin{itemize}
+  \item on $H$
+  \item on $B$'s source with $H$'s tests
+  \end{itemize}
+\item A test that passes on $H$ and fails on $B$ is \textbf{fault-revealing}.
+\item \Eligible{} PRs changed source and tests. \Sampled{} picked at random (seed \Seed{}). The oldest \NPrs{} finished.
+\item Each run: new Postgres container, 60\,s per-test timeout.
+\end{itemize}
+\vspace{4pt}
+\textbf{Orders:} file order, random, changed test files first, IR TF-IDF, IR / run time, past failures + IR.
+\end{frame}
+
+\begin{frame}{Publishing the data without the source}
+\begin{itemize}
+\item The raw data holds Stormcloud's diffs and test files. They are private.
+\item IR TF-IDF only asks: are two tokens the same?
+\item So \texttt{ase/redact.py} replaces each token with a keyed hash (HMAC-SHA256) and deletes the text. The key is not kept.
+\end{itemize}
+\vspace{6pt}
+Two tests pin this:
+\begin{itemize}
+\item a property test: hashed and plain tokens give the same TF-IDF scores
+\item a golden test: \texttt{results/rtp.json} equals what the public data gives
+\end{itemize}
+\vspace{4pt}
+I also checked the public data against the private run: same APFDc for all \NPrs{} PRs.
+\end{frame}
+
+\begin{frame}{Prioritization result: APFDc}
+\centering
+\includegraphics[width=0.85\textwidth]{rtp_apfdc.pdf}\\[2pt]
+\small IR / run time beats random on \WIrCost{} of \NPrs{} PRs. Without PR \#267 (\FrMax{} fault-revealing tests), means change by 0.02 or less.
+\end{frame}
+
+\begin{frame}{What reproduced}
+\centering\small
+\begin{tabular}{@{}>{\raggedright}p{4.9cm}>{\raggedright}p{2.4cm}>{\raggedright}p{3.0cm}>{\raggedright\arraybackslash}p{2.4cm}@{}}
+\toprule
+Result in the paper & Paper & This project & Reproduced? \\
+\midrule
+TOGLL: kills, LLM vs.\ baseline & 83\% of EvoSuite's & 105\% of mine (\TLlmok{}/\TDev{}) & Partly: baseline differs \\
+TOGLL: each set kills what the other misses & 1,023 and 3,690 & \TLlmonly{} and \TDevonly{} & Yes \\
+TOGLL: false positives & 25\% of assertions & \TFp{}/\TLlmfns{} test functions & Partly: unit differs \\
+TOGLL: fine-tuning, prompts, Defects4J & RQ1, RQ5 & not run & No \\
+Cheng: random APFDc & 0.50 & \ARandom{} & Yes \\
+Cheng: IR TF-IDF APFDc & 0.65 & \AIrTfidf{} & Yes \\
+Cheng F9: cost-cognizant improves & improves & \AIrTfidf{} $\rightarrow$ \AIrCost{} & Yes \\
+Cheng F10: time + history is best & best & history too short & No \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Limits}
+\begin{itemize}
+\item \textbf{TOGLL baseline.} Mine is my own tests. EvoSuite records executed values, so it is a stronger baseline.
+\item \textbf{The LLM reads the code.} If the code has a bug, the oracle can copy it. My mutants come after the oracles, so I do not measure that.
+\item \textbf{How I define faults.} \ChangedShare{} of fault-revealing tests are in test files the PR changed. That helps ``changed files first'' and IR.
+\item \textbf{Suite size.} My suite takes a median of \SuiteMedian{}\,s. Cheng et al.'s take 6.5 hours. A better order saves seconds here.
+\item \textbf{Sample size.} \NPrs{} PRs, 4 modules, one person.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Summary and how to re-run}
+\begin{itemize}
+\item Zero-shot LLM oracles killed \TLlmok{} of \NMut{} mutants. Mine killed \TDev{}. \TFp{} generated test of \TLlmfns{} was wrong.
+\item Random (\ARandom{}) and IR TF-IDF (\AIrTfidf{}) match Cheng et al. Dividing by run time gave the largest gain (\AIrCost{}), as in their F9.
+\end{itemize}
+\vspace{8pt}
+\begin{tabular}{@{}ll@{}}
+\texttt{make test} & unit and property tests \\
+\texttt{make togll} & re-run the mutation experiment (about 15\,s) \\
+\texttt{make rtp} & re-score prioritization from the public data \\
+\texttt{make report slides} & rebuild the figures, report and slides \\
+\end{tabular}
+\vspace{10pt}
+\begin{center}\Large Questions?\end{center}
+\end{frame}
+
+\end{document}
