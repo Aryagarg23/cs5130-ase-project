@@ -120,7 +120,7 @@ def fig_togll(t: dict) -> None:
     ax.legend(fontsize=7, ncol=4, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.3))
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    fig.savefig(FIGS / "togll_kills.pdf")
+    fig.savefig(FIGS / "togll_kills.pdf", metadata={"CreationDate": None})
     plt.close(fig)
 
 
@@ -142,7 +142,7 @@ def fig_rtp(r: dict) -> None:
     ax.tick_params(axis="x", labelsize=8)
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    fig.savefig(FIGS / "rtp_apfdc.pdf")
+    fig.savefig(FIGS / "rtp_apfdc.pdf", metadata={"CreationDate": None})
     plt.close(fig)
 
 
