@@ -1,0 +1,20 @@
+{
+ "url_model": "qwen4-35b-a3b-abliterated",
+ "params": {
+  "temperature": 0,
+  "seed": 0,
+  "max_tokens": 16384
+ },
+ "model": "qwen4-35b-a3b-abliterated",
+ "server_build": "b13186-d3178706c",
+ "usage": {
+  "completion_tokens": 969,
+  "prompt_tokens": 2221,
+  "total_tokens": 3190,
+  "prompt_tokens_details": {
+   "cached_tokens": 13
+  }
+ },
+ "finish_reason": "stop",
+ "content": "```python\nimport hashlib\nfrom stormcloud.nlp import FeatureSpan, NLPResult, _id, analyze_text, normalize_text, segment_text\n\ndef test_normalize_text():\n    raw_text = '  Hello World!\\r\\n\\r\\nThis is a test.   \\r\\n\\n\\n\\nAnother line.  '\n    normalized = normalize_text(raw_text)\n    assert normalized == \"Hello World!\\n\\nThis is a test.\\n\\nAnother line.\"\n    assert normalize_text('  line1   \\r\\nline2\\t  ') == \"line1\\nline2\"\n    assert normalize_text('') == ''\n\ndef test_id_generation():\n    id1 = _id('entity', 0, 6, 'Google')\n    id2 = _id('entity', 0, 6, 'Google')\n    id3 = _id('date', 0, 6, 'Google')\n    assert id1.startswith('e_')\n    assert len(id1) == 22  # 2 prefix + 20 hex chars\n    assert id1 == id2  # deterministic for same inputs\n    assert id1 != id3  # different kind produces different id\n\ndef test_segment_text():\n    text = 'Paragraph one sentence one. Sentence two!\\n\\nParagraph two sentence three?'\n    segments = segment_text(text)\n    paragraphs = [s for s in segments if s.kind == 'paragraph']\n    sentences = [s for s in segments if s.kind == 'sentence']\n    assert len(paragraphs) == 2\n    assert len(sentences) == 3\n    assert paragraphs[0].text == 'Paragraph one sentence one. Sentence two!'\n    assert paragraphs[0].start == 0\n    assert paragraphs[0].end == 41\n    assert paragraphs[1].text == 'Paragraph two sentence three?'\n    assert paragraphs[1].start == 43\n    assert sentences[0].text == 'Paragraph one sentence one.'\n    assert sentences[1].text == 'Sentence two!'\n    assert sentences[2].text == 'Paragraph two sentence three?'\n    assert segments[0].kind == 'paragraph'\n    assert segments[1].kind == 'sentence'\n\ndef test_segment_text_whitespace_handling():\n    text = '\\n  Paragraph with leading whitespace. \\n\\n'\n    segments = segment_text(text)\n    assert len(segments) == 1\n    p = [s for s in segments if s.kind == 'paragraph'][0]\n    assert p.text == 'Paragraph with leading whitespace.'\n\ndef test_analyze_text_full():\n    raw = '\\n    In 2023-05-12, Acme Corp released model with +1,500.50% growth.\\n\\n    The artificial intelligence system scored 99% in tests.\\n    '\n    result = analyze_text(raw)\n    assert isinstance(result, NLPResult)\n    expected_sha = hashlib.sha256(normalize_text(raw).encode()).hexdigest()\n    assert result.text_sha256 == expected_sha\n    assert result.recipe_version == \"deterministic-nlp-v1\"\n    kinds = [f.kind for f in result.features]\n    texts = [f.text for f in result.features]\n    assert 'date' in kinds\n    assert '2023-05-12' in texts\n    assert 'number' in kinds\n    assert '+1,500.50%' in texts\n    assert '99%' in texts\n    assert 'entity' in kinds\n    assert 'Acme Corp' in texts\n    assert 'noun_phrase' in kinds\n    assert 'artificial intelligence' in texts\n    for feat in result.features:\n        assert isinstance(feat, FeatureSpan)\n        assert feat.start >= 0\n        assert feat.end > feat.start\n\ndef test_analyze_text_empty():\n    result = analyze_text('')\n    assert result.segments == []\n    assert result.features == []\n    assert result.text_sha256 == hashlib.sha256(b'').hexdigest()\n\ndef test_analyze_text_feature_sorting():\n    raw = 'Google announced in 2023'\n    result = analyze_text(raw)\n    assert result.features[0].text == 'Google'\n    assert result.features[0].start == 0\n    for f in result.features[1:]:\n        assert f.start >= result.features[0].start\n```"
+}

@@ -154,7 +154,7 @@ def assemble_bundle_evidence(
 
 ```
 
-### Test prefixes: tests/test_evidence.py
+### Test prefixes: subjects/tests/test_evidence.py
 ```python
 from __future__ import annotations
 import pytest

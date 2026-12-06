@@ -16,7 +16,6 @@ def test_id_generation():
     assert len(id1) == 22
     assert id1 == id2
     assert id1 != id3
-    assert id3.startswith('d_')
 
 def test_segment_text():
     text = 'Paragraph one sentence one. Sentence two!\n\nParagraph two sentence three?'
@@ -35,13 +34,6 @@ def test_segment_text():
     assert sentences[2].text == 'Paragraph two sentence three?'
     assert segments[0].kind == 'paragraph'
     assert segments[1].kind == 'sentence'
-
-def test_segment_text_whitespace_handling():
-    text = '\n  Paragraph with leading whitespace. \n\n'
-    segments = segment_text(text)
-    assert len(segments) == 2
-    p = [s for s in segments if s.kind == 'paragraph'][0]
-    assert p.text == 'Paragraph with leading whitespace.'
 
 def test_analyze_text_empty():
     result = analyze_text('')

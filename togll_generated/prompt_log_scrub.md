@@ -130,7 +130,7 @@ def scrub_processor(_logger: object, _method: str, event_dict: dict) -> dict:
 
 ```
 
-### Test prefixes: tests/test_log_scrub.py
+### Test prefixes: subjects/tests/test_log_scrub.py
 ```python
 """Tiny tests for the log/PII scrub helper."""
 from stormcloud.log_scrub import scrub_processor, scrub_text, scrub_url

@@ -1,133 +1,153 @@
 # Talk script
 
-About 1,600 words, about 12 minutes at 130 words per minute. That leaves about 3 minutes for questions in a 15-minute slot. Slide numbers match `slides.pdf`.
+About 1,930 words: about 13 minutes at a normal speaking pace (145 to 150 words per minute). That leaves about 2 minutes for questions in a 15-minute slot. The slide numbers match `slides.pdf` (24 slides).
 
 ## 1. Title
 
-Hi, I'm Arya. My project replicates two papers from our reading list on a real Python backend. The first paper is TOGLL, which uses an LLM to write test oracles. The second is Cheng et al., which compares test-case prioritization techniques.
+Hi, I'm Arya. Both papers I chose study Java. My question for this project is simple: do their results carry over to Python? I tested that on a real Python backend that I own.
 
-## 2. The project
+## 2. The question
 
-This is a replication with adaptation. I take the evaluation from each paper and run it on a new subject program.
+This is a replication with adaptation. I keep each paper's evaluation and change the language and the subject program.
 
-The subject is Stormcloud. It is a Python research backend that I own. It has about 1,560 pytest tests, and CI runs them on every pull request.
+The subject is Stormcloud, a Python research backend. Today it has about 1,560 pytest tests, and CI runs them on every pull request.
 
-For TOGLL, the question is: can an LLM write the checks in a test? For Cheng et al., the question is: which test order finds failures first?
+Paper one is TOGLL: can an LLM write the checks in a unit test? Paper two is Cheng et al.: which test order finds failures first?
 
-Everything in the repo re-runs with `make all`. Every number on these slides is read from the results files. I did not type any of them by hand.
+Everything runs on my own machines, including the LLM. `make all` re-runs it, and every result number on these slides is generated from the results files.
 
-## 3. Paper 1: TOGLL
+## 3. TOGLL
 
-A unit test has two parts. The prefix sets things up and calls the code. The oracle is the check: an assert, or an expected exception.
+A unit test has two parts. The prefix sets things up and calls the code. The oracle is the check: an assert or an expected exception.
 
-TOGLL fine-tunes a small code model, 110 million parameters, to write the oracle. Its input is the prefix, the method body and the Javadoc.
+TOGLL fine-tunes a small code model, CodeParrot with 110 million parameters, to write the oracle. Its input is the prefix, the method body and the Javadoc.
 
-The paper scores oracles in two ways. Correctness: does the oracle pass on correct code? If it fails, it is a false positive. Strength: how many mutants does it kill? A mutant is a copy of the code with one small change.
+It scores correctness, meaning the oracle passes on correct code, and strength, meaning mutants killed. On 25 Java projects, TOGLL's oracles kill 83 percent of what EvoSuite's oracles kill, and kill 1,023 mutants that EvoSuite misses. About a quarter of its assertions are false positives.
 
-On 25 Java projects, TOGLL's oracles kill 83 percent of what EvoSuite's oracles kill. They also kill 1,023 mutants that EvoSuite misses. About 25 percent of its assertions are false positives.
+## 4. What changes from Java to Python
 
-## 4. My setup
+Here is what is different in Python. Java has static types, so the method signature tells the model what comes back. In Python the model has to read the body. TOGLL gets a Javadoc for each method. My code has a few docstrings and mostly none. Java uses `assertEquals`. Python uses a bare `assert` on any expression, and truthiness matters, which comes back later. Expected exceptions are `pytest.raises` with an optional message match.
 
-I asked the same question on my own code.
+Also, my prefixes and baseline oracles are written by hand, not by EvoSuite, and my model is used zero-shot. So this tests whether the finding holds when the setting changes.
 
-I took 4 Stormcloud modules and my own tests for them. That is 19 test functions with 69 oracles.
+## 5. Why I did not fine-tune
 
-First, I strip every oracle with an AST transformer. Then Claude Haiku gets the module source and the stripped test file, and writes the oracles back. This is zero-shot. There is no fine-tuning. The input is close to TOGLL's prompt P5, which is the prefix plus the full method body.
+I made that choice on purpose, for five reasons.
 
-Then I run the generated tests on the correct code. Any test that fails is a false positive, and I remove it. TOGLL does the same before it measures strength.
+First, my question is transfer, not rebuilding TOGLL. I want to know if the finding holds with the tools a Python developer has today.
 
-Last, I make 266 mutants. Each one changes one place in the code. Every set of oracles runs on the same list of mutants.
+Second, there is no Python training set. TOGLL trains on tuples of prefix, method, Javadoc and oracle from SF110, which is 110 Java projects with EvoSuite tests. There is no Python version. I would have to build one first.
 
-One difference to keep in mind: my baseline is my own hand-written oracles. TOGLL's baseline is EvoSuite.
+Third, my data is the test set. I have 19 test functions. Training on them would leak the answers.
 
-## 5. Stripping
+Fourth, TOGLL's own ablation points away from training. Adding the method signature to the prompt raised accuracy by about 20 points. Changing the model size moved it by about 1 point. So I keep the context, the prefix plus the full module, and drop the training.
 
-Here is what the model sees. On the left, the top is my real test. It calls `scrub_text` and checks that the API key is gone. Below it is the prefix. The assert is now `_ = out`. The expected value is gone.
+The cost is that I cannot reproduce their model and prompt study, RQ1.
 
-The rules are on the right. Each rule has a unit test. An assert with a comparison keeps only the part that runs the code. A `pytest.raises` block becomes a try and except, with no exception type, so the model does not see which exception to expect. Assert messages are dropped, because they can contain the answer.
+## 6. TOGLL pipeline
 
-There is one more test. The model's reply must call the module exactly as the prefix does: same functions, same number of calls. So the LLM can only add checks. It cannot add new test inputs. Without this test, the comparison would not be fair.
+This is the whole pipeline in `togll.py`. On the left, my test file goes through the strip step and becomes a prefix file. The prefix and the module source go to Qwen, running in llama.cpp on my GPU. Qwen returns a test file with oracles. The filter runs that file on the correct code and removes any test that fails.
 
-## 6. TOGLL result
+In the middle, the mutator makes 266 mutants. At the bottom, four test files run against every mutant: the prefix alone, my tests, the filtered LLM tests, and both.
 
-This chart shows the percentage of mutants killed in each module, for four sets of oracles.
+## 7. The 4 subject modules
 
-With no oracles, only crashes kill mutants. That is 70 of 266, or 26 percent. My oracles kill 167, or 63 percent. The filtered LLM oracles kill 176, or 66 percent. Together they kill 178.
+I used four modules: `log_scrub`, which removes secrets from logs; `nlp`, which normalizes and tokenizes text; `tagging_input`, which rejects failed web captures; and `evidence`, which assembles evidence text. Together they have 19 test functions with 69 of my oracles, and 266 mutants.
 
-So, on these 4 modules, zero-shot LLM oracles killed slightly more mutants than mine. The LLM was better on three modules. On `nlp`, mine were slightly better.
+They run without a database.
 
-## 7. What the LLM caught, and what it got wrong
+## 8. Step 1: stripping
 
-On the left is an example of what the LLM caught. My test checked only that the API key was gone from the output. The LLM's test compared the full output string, including the marker that replaces the secret. So if a mutant changes the marker, the LLM's test fails and mine does not. In total, the LLM killed 11 mutants that mine missed. Mine killed 2 that the LLM missed.
+Here is a real test. It calls `scrub_text` on a log line and checks that both secrets are gone and the host is still there. In the prefix, each assert becomes `_ = out`. The call stays. The expected values are gone.
 
-On the right is what it got wrong. One of the 19 generated test functions failed on correct code. It is in the `nlp` module. The model traced a tokenizer in its head. It expected the string "12", but the code returns "12" with a comma.
+The rules on the right each have a unit test. For a comparison, I keep the side that runs code and drop the expected value. Assert messages are dropped, because they can contain the answer. A `pytest.raises` block becomes a try and except on any exception, so the model does not see which exception I expected.
 
-This one test matters a lot. A test that fails on the correct code also fails on every mutant. So without the filter, the LLM set "kills" 182 mutants, and that number is not valid. The filter is necessary. That is the same reason TOGLL removes false positives before it measures strength.
+## 9. Step 2: generating with a local model
 
-## 8. Paper 2: Cheng et al.
+The model is Qwen4-35B-A3B. It is a mixture-of-experts model, so only about 3 billion parameters are active per token. It runs as a 4-bit build in llama.cpp on my RTX 3090 Ti. I call it with temperature 0 and seed 0. I ran two modules a second time and got byte-identical replies, so the result is repeatable.
 
-The second paper is "Revisiting Test-Case Prioritization on Long-Running Test Suites," from ISSTA 2024.
+The prompt has the full module source, the prefix file and three rules: do not change the tests or their calls, you may replace `_ = expr` with asserts, and reply with only the file.
 
-Test-case prioritization means changing the order of tests so that failures show up early. The paper uses 10 Java projects whose CI suites take 6.5 hours on average. It scores 59 techniques with APFDc. APFDc measures how early the failures come, in wall-clock time. A score of 1 means all failing tests run first. Random order gives about 0.5.
+One more test guards the comparison. Each reply must call the module exactly as the prefix does: same functions, same counts. So the LLM can only add checks, not new inputs. One reply per module, no retries, and I did not edit anything.
 
-I test four of their findings. Random order scores 0.50. IR TF-IDF, which matches the words in the git diff to the words in each test file, scores 0.65. Finding F9: if you divide a technique's score by the test's run time, the result improves. Finding F10: hybrids of run time and failure history do best.
+## 10. Steps 3 to 5
 
-## 9. My setup: making faults from PR history
+The filter removes any generated test function that fails on correct code, as TOGLL does.
 
-Stormcloud has no record of CI failures, so I had to make faults.
+The mutants are first-order: each changes one place in the code. There are 8 operators, such as emptying a string, flipping a comparison, or returning None.
 
-For a merged pull request, there is a base commit B and a head commit H. I run the full suite twice: once on H, and once on B's source code with H's tests. A test that passes on H and fails on B detects the change in that PR. I call it fault-revealing.
+A test file kills a mutant if any test in it fails. A timeout or a crash counts as a kill for every set. The whole run takes about 15 seconds on 8 workers.
 
-65 merged PRs changed both source and tests. I picked 20 at random with seed 7. The runs went in PR order, and I stopped after the oldest 8. So these are the oldest 8 of a random 20, not a random 8.
+## 11. TOGLL result
 
-Each run uses a new Postgres container and a 60-second limit per test.
+With no oracles, crashes alone kill 70 of 266 mutants. My oracles kill 167. Qwen's filtered oracles kill 159. Together they kill 169.
 
-I score six orders: the current file order, random, changed test files first, IR TF-IDF, IR divided by run time, and past failures plus IR.
+So Qwen's oracles kill 95 percent of what mine kill. TOGLL's kill 83 percent of what EvoSuite's kill. Same direction: the LLM is close to the baseline, but below it. Qwen was ahead on `log_scrub` and behind on the other three modules.
 
-## 10. Publishing the data without the source
+## 12. Kills by operator
 
-The raw data holds Stormcloud's diffs and test files, and those are private. But the course needs a public repo that reproduces the results.
+Most mutants, 149 of 266, empty a string, and crashes catch only 26 of those. Most of the gap between my oracles and Qwen's is in that row: 88 against 82. The next slide shows why.
 
-IR TF-IDF only asks one question about two tokens: are they the same? So I replace every token with a keyed hash and delete the text. The key is not kept, so nobody can reverse the hashes with a word list.
+## 13. What each set caught
 
-Two tests pin this. A property test checks that hashed tokens and plain tokens give the same TF-IDF scores. A golden test checks that the published results are exactly what the published data gives. I also compared the public data with the private run, and all 8 PRs got the same APFDc.
+Qwen caught 2 mutants that I missed, both in `log_scrub`. Qwen compared the whole output string, so it caught a mutant that drops the redaction marker and one that keeps the wrong regex group. My test only checked that the secrets were gone.
 
-## 11. Prioritization result
+My tests caught 10 that Qwen missed. Five are in `tagging_input`, where a mutant empties the rejection reason. This is a Python detail. I wrote `cleaned == '' and reason`. An empty string is falsy, so my assert fails. Qwen wrote `reason is not None`. An empty string is not None, so Qwen's assert passes. One more is in `evidence`: I matched the error message, and Qwen checked only the exception type. The last 4 are in `nlp`. Qwen did check those, but in the two functions the filter removed.
 
-The bars are the mean APFDc over the 8 PRs. The dots are the single PRs.
+## 14. The false positives
 
-Random scores 0.50, which is what it should be. The current file order scores 0.60. IR TF-IDF scores 0.66. The dashed line is Cheng et al.'s value for the same technique, 0.65.
+Two of 19 generated test functions failed on correct code, both in `nlp`. One expected 1 segment, but the code returns 2: a paragraph and a sentence with the same span. The other expected the phrase "artificial intelligence" as a feature, and the code does not extract it. The model guessed what the code does. It did not run it.
 
-Changed test files first scores 0.87. IR divided by run time scores 0.96, and it beats random on all 8 PRs.
+Those two functions held 17 of Qwen's 72 oracles, so the filter removed a lot. And without the filter, those tests fail on every mutant, so Qwen would "kill" 168, which is not valid. The filter is necessary, as in TOGLL.
 
-PR 267 is an outlier. It has 361 fault-revealing tests. If I remove it, no mean changes by more than 0.02.
+## 15. Paper 2: Cheng et al.
 
-## 12. What reproduced
+The second paper is about test-case prioritization: ordering tests so that failures show up early. It uses 10 Java projects whose CI suites take 6.5 hours on average, and scores 59 techniques with APFDc.
 
-This table puts the two papers next to my results.
+I test four findings. Random order scores 0.50. IR TF-IDF, which matches the words in the git diff to each test file, scores 0.65. F9: dividing a score by test time improves it. F10: hybrids of time and failure history do best.
 
-For TOGLL: the LLM oracles killed 105 percent of what my oracles killed. TOGLL killed 83 percent of what EvoSuite killed. The direction is different, but the baseline is also different, so I mark it as partly reproduced. Each set of oracles killed mutants the other missed. That did reproduce. False positives: I count test functions, the paper counts assertions, so I mark it as partly reproduced. I did not run fine-tuning, the prompt study or Defects4J.
+## 16. Prioritization pipeline
 
-For Cheng et al.: random is 0.50 in both. IR TF-IDF is 0.65 in the paper and 0.66 here. Dividing by run time improved IR, as in their F9. I could not test F10, because 8 PRs are not enough failure history.
+Here is the pipeline. The top box is private and runs inside Stormcloud: run the suite on the head and the base of each pull request, and compare. The bottom row is public: hashed tokens, six orders, and APFDc against the fault-revealing tests.
 
-## 13. Limits
+## 17. Making faults
 
-There are five limits.
+Stormcloud has no record of CI failures, so I make them. For a pull request with base B and head H, I check out both in git worktrees. I run the full suite on H. Then I copy H's tests onto B and run again: old code, new tests. A test that passes on H and fails on B detects the change. I call it fault-revealing. An import error on B counts as a failure.
 
-First, my TOGLL baseline is my own tests. EvoSuite records the values the code actually returns, so it is a stronger baseline.
+Each run gets a new Postgres container, because old commits break on a newer schema. It runs on 8 workers, with a serial re-run when old tests break parallel collection, and a 60-second limit per test, because one pull request hung on a socket.
 
-Second, the LLM reads the code. If the code has a bug, the oracle can copy the bug. My mutants are made after the oracles, so this experiment does not measure that risk.
+## 18. The sample
 
-Third, how I define faults. 84 percent of fault-revealing tests are in test files that the PR changed. That helps "changed files first" and IR.
+Sixty-five merged pull requests changed both source and tests. I picked 20 at random with seed 7, ran them in order, and stopped after the oldest 8. These are from September, so the suite then had 418 to 923 tests, not today's 1,560. I score only tests that pass on H. Pull request 267 is an outlier with 361 fault-revealing tests.
 
-Fourth, suite size. My suite takes a median of about 10 seconds. Cheng et al.'s suites take 6.5 hours. A better order saves seconds here, not hours.
+## 19. The orders and the metric
 
-Fifth, the sample is small: 8 PRs, 4 modules, and one person labeled the results.
+Each of the six orders uses only what CI knows before the run.
 
-## 14. Summary
+APFDc asks, for each failing test, how much of the suite's time is still left when it finishes, and averages that. Property tests check that it stays between 0 and 1, rises when a failing test moves earlier, and equals plain APFD when all times are equal.
 
-To sum up: zero-shot LLM oracles killed 176 of 266 mutants, and mine killed 167. One of 19 generated tests was wrong, and the filter caught it.
+## 20. Publishing the data
 
-For prioritization, random order and IR TF-IDF gave the same APFDc as Cheng et al. Dividing by run time gave the largest gain, as in their finding F9.
+The raw data has private diffs and test files. But TF-IDF only asks whether two tokens are the same. So each token becomes a keyed HMAC hash, and the text is deleted. The key was random and was not kept.
 
-The make targets on the slide re-run each part. Thank you. I'm happy to take questions.
+A property test checks that hashed and plain tokens give the same scores. I also compared the public data with the private run: all 8 pull requests gave the same scores.
+
+## 21. Prioritization result
+
+Random scores 0.50 and the file order 0.60. IR TF-IDF scores 0.66; the dashed line is Cheng et al.'s 0.65. Changed files first scores 0.87. IR divided by time scores 0.96 and beats random on all 8. The median time to the first failure drops from 650 milliseconds to 2. Without pull request 267, no mean changes by more than 0.02.
+
+## 22. Does it carry over?
+
+TOGLL: the LLM oracles kill a little less than the baseline, 95 percent here and 83 percent in Java. Each set catches mutants the other misses. False positives appear, but I count functions, not assertions.
+
+Cheng et al.: random and IR TF-IDF match. Dividing by time improves IR, as in F9. I could not test F10, because 8 pull requests are too little history.
+
+## 23. Limits
+
+The main limits: my TOGLL baseline is my own tests, and EvoSuite is stronger. The LLM reads the code, so it can copy a bug. It is one model with one reply per module. And my suite takes about 10 seconds, not 6.5 hours, so a better order saves seconds, not hours.
+
+## 24. Summary
+
+So, do the results carry over to Python? In direction, yes. A local model, used zero-shot, killed 95 percent of what my oracles killed, each set caught bugs the other missed, and the filter was necessary. For prioritization, random and IR TF-IDF match Cheng et al., and dividing by run time gave the largest gain, as in their F9.
+
+Thank you. I'm happy to take questions.

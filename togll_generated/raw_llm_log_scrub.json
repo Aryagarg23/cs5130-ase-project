@@ -1,0 +1,20 @@
+{
+ "url_model": "qwen4-35b-a3b-abliterated",
+ "params": {
+  "temperature": 0,
+  "seed": 0,
+  "max_tokens": 16384
+ },
+ "model": "qwen4-35b-a3b-abliterated",
+ "server_build": "b13186-d3178706c",
+ "usage": {
+  "completion_tokens": 303,
+  "prompt_tokens": 1437,
+  "total_tokens": 1740,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "finish_reason": "stop",
+ "content": "```python\n\"\"\"Tiny tests for the log/PII scrub helper.\"\"\"\nfrom stormcloud.log_scrub import scrub_processor, scrub_text, scrub_url\n\ndef test_scrub_url_redacts_secret_query_keeps_host_path() -> None:\n    out = scrub_url('https://example.com/article?token=abc123&page=2')\n    assert \"https://example.com\" in out\n    assert \"/article\" in out\n    assert \"abc123\" not in out\n    assert \"page=2\" in out\n\ndef test_scrub_url_drops_fragment_and_truncates() -> None:\n    out = scrub_url('https://example.com/a#access_token=secret-value', max_len=40)\n    assert \"#\" not in out\n    assert len(out) <= 40\n\ndef test_scrub_text_redacts_embedded_url_and_pairs() -> None:\n    out = scrub_text('fetch failed for https://x.test/p?api_key=K refresh_token=R ok')\n    assert \"K\" not in out\n    assert \"R\" not in out\n    assert \"\u2026\" in out\n\ndef test_scrub_processor_redacts_secret_keys() -> None:\n    event = scrub_processor(None, 'info', {'error': 'boom', 'refresh_token': 'raw-value'})\n    assert event['refresh_token'] == \"\u2026\"\n    assert event['error'] == \"boom\"\n```"
+}

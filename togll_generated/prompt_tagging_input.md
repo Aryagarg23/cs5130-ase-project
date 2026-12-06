@@ -49,7 +49,7 @@ def prepare_source(text: str, metadata: dict) -> tuple[str, str | None]:
 
 ```
 
-### Test prefixes: tests/test_tagging_input.py
+### Test prefixes: subjects/tests/test_tagging_input.py
 ```python
 import pytest
 from stormcloud.tagging_input import prepare_source

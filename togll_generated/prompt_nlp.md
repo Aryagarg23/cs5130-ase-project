@@ -132,7 +132,7 @@ def analyze_text(raw: str) -> NLPResult:
 
 ```
 
-### Test prefixes: tests/test_nlp.py
+### Test prefixes: subjects/tests/test_nlp.py
 ```python
 import hashlib
 from stormcloud.nlp import FeatureSpan, NLPResult, _id, analyze_text, normalize_text, segment_text

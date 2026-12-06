@@ -98,7 +98,7 @@
     ]
    },
    "llm": {
-    "killed": 47,
+    "killed": 45,
     "killed_ids": [
      3,
      4,
@@ -141,16 +141,14 @@
      50,
      51,
      52,
-     54,
      55,
      56,
      58,
-     59,
      60
     ]
    },
    "llmok": {
-    "killed": 47,
+    "killed": 45,
     "killed_ids": [
      3,
      4,
@@ -193,11 +191,9 @@
      50,
      51,
      52,
-     54,
      55,
      56,
      58,
-     59,
      60
     ]
    }
@@ -207,8 +203,8 @@
     "total": 6,
     "dev": 1,
     "prefix": 1,
-    "llm": 3,
-    "llmok": 3
+    "llm": 2,
+    "llmok": 2
    },
    "return": {
     "total": 11,
@@ -221,8 +217,8 @@
     "total": 36,
     "dev": 32,
     "prefix": 1,
-    "llm": 34,
-    "llmok": 34
+    "llm": 33,
+    "llmok": 33
    },
    "boolop": {
     "total": 1,
@@ -261,25 +257,24 @@
    }
   },
   "llmok_kills_dev_misses": [
-   54,
    56,
-   59,
    60
   ],
   "dev_kills_llmok_misses": [],
-  "union_dev_llmok": 47
+  "union_dev_llmok": 45
  },
  "nlp": {
   "test_file": "subjects/tests/test_nlp.py",
   "test_functions": 7,
   "oracles": {
    "dev": 42,
-   "llm": 43,
-   "llmok": 28
+   "llm": 42,
+   "llmok": 25
   },
   "llm_test_functions": 7,
   "llm_false_positive_functions": [
-   "test_analyze_text_full"
+   "test_analyze_text_full",
+   "test_segment_text_whitespace_handling"
   ],
   "llm_test_functions_run": 7,
   "mutants": 55,
@@ -297,7 +292,7 @@
     "test_normalize_text": true,
     "test_id_generation": true,
     "test_segment_text": true,
-    "test_segment_text_whitespace_handling": true,
+    "test_segment_text_whitespace_handling": false,
     "test_analyze_text_full": false,
     "test_analyze_text_empty": true,
     "test_analyze_text_feature_sorting": true
@@ -306,7 +301,6 @@
     "test_normalize_text": true,
     "test_id_generation": true,
     "test_segment_text": true,
-    "test_segment_text_whitespace_handling": true,
     "test_analyze_text_empty": true,
     "test_analyze_text_feature_sorting": true
    },
@@ -476,7 +470,7 @@
     ]
    },
    "llmok": {
-    "killed": 49,
+    "killed": 46,
     "killed_ids": [
      0,
      1,
@@ -501,8 +495,6 @@
      22,
      23,
      24,
-     25,
-     26,
      27,
      28,
      29,
@@ -524,7 +516,6 @@
      49,
      50,
      51,
-     52,
      53,
      54
     ]
@@ -557,14 +548,14 @@
     "dev": 5,
     "prefix": 2,
     "llm": 5,
-    "llmok": 5
+    "llmok": 4
    },
    "int": {
     "total": 9,
     "dev": 7,
     "prefix": 2,
     "llm": 9,
-    "llmok": 7
+    "llmok": 5
    },
    "arith": {
     "total": 3,
@@ -576,7 +567,10 @@
   },
   "llmok_kills_dev_misses": [],
   "dev_kills_llmok_misses": [
-   6
+   6,
+   25,
+   26,
+   52
   ],
   "union_dev_llmok": 50
  },
@@ -585,8 +579,8 @@
   "test_functions": 3,
   "oracles": {
    "dev": 3,
-   "llm": 4,
-   "llmok": 4
+   "llm": 6,
+   "llmok": 6
   },
   "llm_test_functions": 3,
   "llm_false_positive_functions": [],
@@ -675,7 +669,7 @@
     ]
    },
    "llm": {
-    "killed": 43,
+    "killed": 36,
     "killed_ids": [
      0,
      1,
@@ -696,20 +690,13 @@
      17,
      18,
      19,
-     20,
      22,
      23,
      25,
      26,
-     27,
-     28,
      29,
      30,
-     31,
-     32,
      33,
-     34,
-     36,
      38,
      40,
      41,
@@ -723,7 +710,7 @@
     ]
    },
    "llmok": {
-    "killed": 43,
+    "killed": 36,
     "killed_ids": [
      0,
      1,
@@ -744,20 +731,13 @@
      17,
      18,
      19,
-     20,
      22,
      23,
      25,
      26,
-     27,
-     28,
      29,
      30,
-     31,
-     32,
      33,
-     34,
-     36,
      38,
      40,
      41,
@@ -783,15 +763,15 @@
     "total": 10,
     "dev": 8,
     "prefix": 3,
-    "llm": 9,
-    "llmok": 9
+    "llm": 8,
+    "llmok": 8
    },
    "cmp0": {
     "total": 11,
     "dev": 6,
     "prefix": 0,
-    "llm": 7,
-    "llmok": 7
+    "llm": 6,
+    "llmok": 6
    },
    "not": {
     "total": 1,
@@ -804,8 +784,8 @@
     "total": 37,
     "dev": 20,
     "prefix": 0,
-    "llm": 20,
-    "llmok": 20
+    "llm": 15,
+    "llmok": 15
    },
    "int": {
     "total": 3,
@@ -815,20 +795,23 @@
     "llmok": 0
    }
   },
-  "llmok_kills_dev_misses": [
-   20,
-   34
+  "llmok_kills_dev_misses": [],
+  "dev_kills_llmok_misses": [
+   27,
+   28,
+   31,
+   32,
+   36
   ],
-  "dev_kills_llmok_misses": [],
-  "union_dev_llmok": 43
+  "union_dev_llmok": 41
  },
  "evidence": {
   "test_file": "subjects/tests/test_evidence.py",
   "test_functions": 5,
   "oracles": {
    "dev": 13,
-   "llm": 17,
-   "llmok": 17
+   "llm": 13,
+   "llmok": 13
   },
   "llm_test_functions": 5,
   "llm_false_positive_functions": [],
@@ -931,7 +914,7 @@
     ]
    },
    "llm": {
-    "killed": 37,
+    "killed": 32,
     "killed_ids": [
      0,
      1,
@@ -939,7 +922,6 @@
      3,
      4,
      5,
-     7,
      8,
      12,
      13,
@@ -961,19 +943,15 @@
      50,
      51,
      52,
-     53,
      57,
      62,
-     64,
-     65,
      66,
      67,
-     72,
-     79
+     72
     ]
    },
    "llmok": {
-    "killed": 37,
+    "killed": 32,
     "killed_ids": [
      0,
      1,
@@ -981,7 +959,6 @@
      3,
      4,
      5,
-     7,
      8,
      12,
      13,
@@ -1003,15 +980,11 @@
      50,
      51,
      52,
-     53,
      57,
      62,
-     64,
-     65,
      66,
      67,
-     72,
-     79
+     72
     ]
    }
   },
@@ -1034,8 +1007,8 @@
     "total": 46,
     "dev": 9,
     "prefix": 6,
-    "llm": 12,
-    "llmok": 12
+    "llm": 8,
+    "llmok": 8
    },
    "boolop": {
     "total": 7,
@@ -1069,20 +1042,14 @@
     "total": 4,
     "dev": 3,
     "prefix": 3,
-    "llm": 4,
-    "llmok": 4
+    "llm": 3,
+    "llmok": 3
    }
   },
-  "llmok_kills_dev_misses": [
-   7,
-   53,
-   64,
-   65,
-   79
-  ],
+  "llmok_kills_dev_misses": [],
   "dev_kills_llmok_misses": [
    56
   ],
-  "union_dev_llmok": 38
+  "union_dev_llmok": 33
  }
 }

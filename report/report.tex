@@ -26,59 +26,56 @@
 
 \section{Problem Statement}
 
-\textbf{Project type: replication with adaptation.} I replicate the evaluation of two papers from the class reading list on a new subject program. The subject is Stormcloud, a Python research backend that I own. It has about 1,560 pytest tests and runs CI on every pull request (PR).
+\textbf{Project type: replication with adaptation.} Both papers study Java. My main question is: \emph{do their results carry over to Python?} The subject is Stormcloud, a Python research backend that I own. It has about 1,560 pytest tests today and runs CI on every pull request (PR).
 
-\textbf{Paper 1: TOGLL} (Hossain and Dwyer, ICSE 2025). A test has a prefix (the calls) and an oracle (the checks). TOGLL fine-tunes a code LLM to write the oracle from the prefix, the method under test and its Javadoc. The paper measures oracle correctness (false positives on correct code) and oracle strength (mutants killed). It reports that TOGLL kills 83\% of the mutants that EvoSuite's oracles kill, and kills 1,023 mutants that EvoSuite does not.
-\emph{My question:} on my Python code, do LLM-written oracles catch as many injected bugs as the oracles I wrote by hand?
+\textbf{Paper 1: TOGLL} (Hossain and Dwyer, ICSE 2025). A test has a prefix (the calls) and an oracle (the checks). TOGLL fine-tunes a 110M code model to write the oracle from the prefix, the method under test and its Javadoc. It reports that TOGLL kills 83\% of the mutants that EvoSuite's oracles kill, and kills 1,023 mutants that EvoSuite does not. \emph{My question:} on Python code, do LLM-written oracles catch as many injected bugs as hand-written ones?
 
-\textbf{Paper 2: Revisiting Test-Case Prioritization on Long-Running Test Suites} (Cheng et al., ISSTA 2024). Test-case prioritization (TCP) orders tests so that failing tests run early. The paper scores 59 techniques by APFDc on 10 Java projects. Its findings include: random order scores 0.50; IR-based TF-IDF on the git diff scores 0.65; and cost-cognizant hybrids (score divided by test time) improve basic techniques.
-\emph{My question:} do these orders give the same ranking on the PR history of a small Python suite?
+\textbf{Paper 2: Revisiting Test-Case Prioritization on Long-Running Test Suites} (Cheng et al., ISSTA 2024). Test-case prioritization orders tests so that failing tests run early. The paper scores 59 techniques by APFDc on 10 Java projects: random order scores 0.50, IR TF-IDF on the git diff scores 0.65, and cost-cognizant hybrids (score divided by test time) improve basic techniques (F9). \emph{My question:} do these orders rank the same way on the PR history of a Python suite?
 
 \section{Implementation}
 
-All code is in \texttt{ase/}. \texttt{make all} runs the tests, both experiments and the figures. \texttt{ase/figures.py} writes every number in this report from \texttt{results/*.json}.
+All code is in \texttt{ase/}. \texttt{make all} runs the tests, both experiments and the figures. \texttt{ase/figures.py} writes every result number in this report from \texttt{results/*.json}.
 
 \textbf{TOGLL replication} (\texttt{ase/togll.py}, \texttt{ase/mutate.py}).
 \begin{enumerate}
-\item \emph{Subjects.} Four Stormcloud modules and their developer test files: \texttt{log\_scrub}, \texttt{nlp}, \texttt{tagging\_input}, \texttt{evidence} (\TDevfns{} test functions, \TDevoracles{} oracles). They need only the standard library and pydantic, so I copied them into \texttt{subjects/}.
-\item \emph{Prefixes.} An AST transformer removes every oracle. \texttt{assert f(x) == 3} becomes \texttt{\_ = f(x)}, so the expected value does not reach the model. A \texttt{pytest.raises} block becomes a \texttt{try/except}. Unit tests check that no expected value stays in the prefix.
-\item \emph{Oracle generation.} Claude Haiku gets the module source and the prefix file, and returns the file with oracles added. This input is close to TOGLL's prompt P5 (prefix plus full method body). There is no fine-tuning. The prompts and replies are in \texttt{togll\_generated/}. A unit test checks that the reply calls the module exactly as the prefix does, so the LLM adds checks and does not add test inputs.
-\item \emph{Correctness filter.} I run the generated tests on the correct code. A test function that fails is a false positive and I remove it, as TOGLL does before it measures strength.
-\item \emph{Mutants.} A first-order AST mutator makes \NMut{} mutants with 8 operators (arithmetic, comparison, \texttt{and/or}, \texttt{not}, integer $+1$, boolean flip, empty string, \texttt{return None}). Each mutant changes one site. Every oracle set runs against the same mutant list.
+\item \emph{Subjects.} Four Stormcloud modules and my test files for them: \texttt{log\_scrub}, \texttt{nlp}, \texttt{tagging\_input}, \texttt{evidence} (\TDevfns{} test functions, \TDevoracles{} oracles). They need only the standard library and pydantic, so I copied them into \texttt{subjects/}.
+\item \emph{Prefixes.} An AST transformer removes every oracle. \texttt{assert f(x) == 3} becomes \texttt{\_ = f(x)}, so the expected value does not reach the model. A \texttt{pytest.raises(E)} block becomes \texttt{try/except Exception}. Unit tests pin each rule.
+\item \emph{Oracle generation.} A local LLM, Qwen4-35B-A3B (4-bit GGUF, llama.cpp on my own RTX 3090 Ti), gets the module source and the prefix file and returns the file with oracles added. This input is close to TOGLL's prompt P5 (prefix plus full method body). Decoding is greedy (temperature 0, seed 0); a second run gave byte-identical replies. The prompts, replies, model id and server build are in \texttt{togll\_generated/}. A unit test checks that each reply calls the module exactly as the prefix does, so the LLM adds checks and not test inputs.
+\item \emph{No fine-tuning.} TOGLL trains on (prefix, method, Javadoc, oracle) tuples from 110 Java projects. There is no Python version of that dataset, and my \TDevfns{} test functions are the test set, so I cannot train on them. TOGLL's own prompt study found that context (adding the method) mattered far more than model size. So I keep TOGLL's context and test whether a general local model, used zero-shot as a Python developer would use it, reaches the same result.
+\item \emph{Correctness filter.} I run the generated tests on the correct code and remove every test function that fails (a false positive), as TOGLL does before it measures strength.
+\item \emph{Mutants.} A first-order AST mutator makes \NMut{} mutants with 8 operators (arithmetic, comparison, \texttt{and/or}, \texttt{not}, integer $+1$, boolean flip, empty string, \texttt{return None}). Each oracle set runs against the same mutants; a timeout or crash counts as a kill.
 \end{enumerate}
 
 \textbf{Prioritization replication} (\texttt{ase/collect.py}, \texttt{ase/rtp.py}, \texttt{ase/metrics.py}).
 \begin{enumerate}
-\item \emph{Faults.} Stormcloud has no record of real CI failures, so I make them. For a merged PR with base $B$ and head $H$, I run the full suite twice: on $H$, and on $B$'s source code with $H$'s tests. A test that passes on $H$ and fails on $B$ detects the change. I call it \emph{fault-revealing}. Each run uses a new Postgres container.
-\item \emph{Sample.} \Eligible{} merged PRs changed both source and tests. I picked \Sampled{} at random (seed \Seed{}). The collection ran in PR order and I stopped it after the oldest \NPrs{}. Each of the \NPrs{} PRs has \TestsMin{}--\TestsMax{} passing tests and \FrMin{}--\FrMax{} fault-revealing tests.
-\item \emph{Orders.} Original (pytest file order), random (mean of 200 shuffles), changed test files first, IR TF-IDF (cosine between the PR's source diff and each test file, as in Peng et al.\ and Cheng et al.), IR divided by test time (a cost-cognizant hybrid), and earlier fault-revealing tests first plus IR (history).
-\item \emph{Metric.} APFDc from Elbaum et al.: the area under the fault-detection curve over wall time. Each fault-revealing test counts as one fault. Property tests (Hypothesis) check that APFDc stays in $[0,1]$, increases when a failing test moves earlier, and equals APFD when all costs are equal.
-\item \emph{Public data.} The raw data has Stormcloud's diffs and test files, which are private. \texttt{ase/redact.py} replaces each token with a keyed hash and deletes the text. TF-IDF depends only on token equality, so the scores do not change. A property test checks this, and a second test checks that \texttt{results/rtp.json} is exactly what the published data gives.
+\item \emph{Faults.} Stormcloud has no record of real CI failures, so I make them. For a merged PR with base $B$ and head $H$, I run the full suite on $H$, and on $B$'s source with $H$'s tests. A test that passes on $H$ and fails on $B$ is \emph{fault-revealing}. Each run gets a new Postgres container and a 60\,s limit per test.
+\item \emph{Sample.} \Eligible{} merged PRs changed both source and tests. I picked \Sampled{} at random (seed \Seed{}), ran them in PR order and stopped after the oldest \NPrs{}. These are from September 2026, when the suite had \CollectedMin{}--\CollectedMax{} tests; \TestsMin{}--\TestsMax{} pass on $H$, and \FrMin{}--\FrMax{} are fault-revealing.
+\item \emph{Orders.} File order, random (mean of 200 shuffles), changed test files first, IR TF-IDF (cosine between the source diff and each test file), IR divided by test time (cost-cognizant), and earlier fault-revealing tests first plus IR (history).
+\item \emph{Metric.} APFDc (Elbaum et al.): the area under the fault-detection curve over wall time. Property tests check that it stays in $[0,1]$, rises when a failing test moves earlier, and equals APFD for equal costs.
+\item \emph{Public data.} \texttt{ase/redact.py} replaces each private source token with a keyed hash. TF-IDF depends only on token equality, so the scores do not change; a property test checks this, and a golden test checks \texttt{results/rtp.json} against the published data.
 \end{enumerate}
 
 \section{Experimental Evaluation}
 
-\textbf{TOGLL results.} Figure~\ref{fig:togll} shows the mutants killed by each oracle set. With no oracles, crashes kill \TPrefix{} of \NMut{} mutants (\PPrefix{}). My oracles kill \TDev{} (\PDev{}). The filtered LLM oracles kill \TLlmok{} (\PLlmok{}). Together they kill \TUnion{} (\PUnion{}). The LLM oracles kill \TLlmonly{} mutants that mine do not kill, and mine kill \TDevonly{} that the LLM's do not. \TFp{} of \TLlmfns{} generated test functions failed on correct code. It is in \texttt{nlp}: the model traced a tokenizer by hand and expected \texttt{'12'}, but the code returns \texttt{'12,'}. Before filtering, that one test fails on every mutant, so the unfiltered LLM set reports \TLlm{} kills. That count is not valid, which is why the filter is necessary.
+\textbf{TOGLL results.} With no oracles, crashes kill \TPrefix{} of \NMut{} mutants (\PPrefix{}). My oracles kill \TDev{} (\PDev{}). The filtered Qwen oracles kill \TLlmok{} (\PLlmok{}), which is \TRatio{} of mine. Together they kill \TUnion{} (\PUnion{}). Qwen kills \TLlmonly{} mutants that mine miss, and mine kill \TDevonly{} that Qwen misses. \TFp{} of \TLlmfns{} generated test functions failed on correct code, both in \texttt{nlp}: one expected 1 segment where the code returns 2, and one expected the feature \texttt{'artificial intelligence'}, which the code does not extract. They held \FpOracles{} of Qwen's \TLlmoracles{} oracles. Unfiltered, they fail on every mutant and inflate the count to \TLlm{}, so the filter is necessary.
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.68\linewidth]{figs/togll_kills.pdf}
+\includegraphics[width=0.66\linewidth]{figs/togll_kills.pdf}
 \caption{Mutants killed per module by each oracle set. The same mutant list is used for all sets.}
 \label{fig:togll}
 \end{figure}
 
-One example: for \texttt{scrub\_text}, my test checked only that \texttt{api\_key=K} was gone. The LLM's test compared the full output string, including the \texttt{…} marker that replaces the secret. So it also kills mutants that change the marker.
+Where they differ: Qwen compared the full output of \texttt{scrub\_text}, so it caught mutants that change the redaction marker; my test only checked that the secrets were gone. My tests caught 5 \texttt{tagging\_input} mutants that empty the rejection reason: I wrote \texttt{assert cleaned == '' and reason}, which fails on an empty string, but Qwen wrote \texttt{reason is not None}, which passes. Qwen also checked \texttt{pytest.raises(ValueError)} without the message, so it missed an emptied error message. The other 4 are in \texttt{nlp} (the recipe version string and the whitespace trim). Qwen did check those, but in the two test functions that the filter removed.
 
-\textbf{Prioritization results.} Figure~\ref{fig:rtp} shows APFDc for each order on the \NPrs{} PRs. Random scores \ARandom{}. The current file order scores \AOriginal{}. IR TF-IDF scores \AIrTfidf{}. IR divided by test time scores \AIrCost{} and is better than random on \WIrCost{} of \NPrs{} PRs. PR \#267 has \FrMax{} fault-revealing tests. Without it, the means change by 0.02 or less (IR/time: \BIrCost{}).
+\textbf{Prioritization results.} Random scores \ARandom{}. The current file order scores \AOriginal{}. IR TF-IDF scores \AIrTfidf{}. IR divided by test time scores \AIrCost{} and beats random on \WIrCost{} of \NPrs{} PRs; the median time to the first failure falls from \FOriginal{}\,ms to \FIrCost{}\,ms. Without PR \#267 (\FrMax{} fault-revealing tests), no mean changes by more than 0.02.
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.68\linewidth]{figs/rtp_apfdc.pdf}
+\includegraphics[width=0.66\linewidth]{figs/rtp_apfdc.pdf}
 \caption{Mean APFDc per order over the \NPrs{} PRs. The dashed line is Cheng et al.'s mean for IR TF-IDF on the git diff.}
 \label{fig:rtp}
 \end{figure}
-
-\textbf{Comparison with the papers.} Table~\ref{tab:compare} lists each result from the papers that I tried to reproduce.
 
 \begin{table}[h]
 \centering\small
@@ -86,7 +83,7 @@ One example: for \texttt{scrub\_text}, my test checked only that \texttt{api\_ke
 \toprule
 Result in the paper & Paper & This project & Reproduced? \\
 \midrule
-TOGLL: kills by LLM oracles vs.\ baseline oracles & 83\% of EvoSuite's & 105\% of developer's (\TLlmok{}/\TDev{}) & Partly: baseline differs \\
+TOGLL: LLM oracles kill fewer than the baseline & 83\% of EvoSuite's & \TRatio{} of mine (\TLlmok{}/\TDev{}) & Yes, baseline differs \\
 TOGLL: each set kills mutants the other misses & 1,023 and 3,690 & \TLlmonly{} and \TDevonly{} & Yes \\
 TOGLL: false positives on correct code & 25\% of assertions & \TFp{}/\TLlmfns{} test functions & Partly: unit differs \\
 TOGLL: fine-tuning, prompt study, Defects4J & RQ1, RQ5 & not run & No \\
@@ -100,8 +97,8 @@ Cheng F10: time + history hybrid is best & best & history too short to test & No
 \label{tab:compare}
 \end{table}
 
-\textbf{Differences and limits.} (1) The TOGLL baseline is my own tests, not EvoSuite. EvoSuite writes regression oracles from executed values, so it is a stronger baseline than a developer who forgets checks. (2) The LLM sees the code, like P5. If the code has a bug, the oracle can copy the bug. My mutants are made after the oracles are written, so this experiment does not measure that risk. (3) \ChangedShare{} of fault-revealing tests are in test files that the PR changed. This helps ``changed files first'' and IR/time, so the high scores partly come from how I define faults. (4) My suite runs in a median of \SuiteMedian{}\,s. Cheng et al.\ study suites that take 6.5 hours on average. With a short suite, a better order saves seconds. (5) The sample is \NPrs{} PRs and 4 modules, and one person labeled the results.
+\textbf{Differences and limits.} (1) My TOGLL baseline is my own tests, not EvoSuite, which records executed values. (2) The LLM sees the code, like P5, so an oracle can copy a bug; my mutants come after the oracles, so I do not measure that. (3) One greedy reply per module from one model. (4) \ChangedShare{} of fault-revealing tests are in test files the PR changed, which helps ``changed first'' and IR. (5) My suite runs in a median of \SuiteMedian{}\,s; Cheng et al.'s take 6.5 hours, so a better order saves seconds here. (6) The sample is \NPrs{} PRs and 4 modules.
 
-\textbf{Summary.} On \NMut{} mutants, zero-shot LLM oracles killed slightly more mutants than my hand-written oracles, at a cost of \TFp{} wrong test in \TLlmfns{}. For prioritization, random order and IR TF-IDF gave the same APFDc as Cheng et al.\ report, and dividing the IR score by test time gave the largest gain, which agrees with their finding F9.
+\textbf{Summary.} Both results carry over to Python in direction. Zero-shot local LLM oracles killed \TRatio{} of what my oracles killed, each set caught mutants the other missed, and the filter was needed. For prioritization, random and IR TF-IDF match Cheng et al., and dividing by test time gave the largest gain, as in their F9.
 
 \end{document}

@@ -9,11 +9,11 @@ Here, for each target module:
   dev     the developer's own test file, unchanged
   prefix  that file with every oracle stripped (assert X -> `_ = <subject of X>`,
           pytest.raises blocks -> try/except). Only crashes can kill mutants.
-  llm     prefix + assertions written by Claude Haiku (zero-shot, sees the module source;
-          TOGLL fine-tunes its own models, which this does not). The prompt is
-          togll_generated/prompt_<name>.md; the reply is cached as test_llm_<name>.py.
-          The 2026-12-02 run produced those files with Haiku subagents that were told to
-          read only the prompt file, because `claude -p` had no credit on this machine.
+  llm     prefix + assertions written by a local LLM: Qwen4-35B-A3B served by llama.cpp
+          on my own GPU machine (zero-shot, sees the module source; TOGLL fine-tunes its
+          own models, which this does not). The prompt is togll_generated/prompt_<name>.md;
+          the reply is cached as test_llm_<name>.py, and the raw response with the model id,
+          server build and sampling settings as raw_llm_<name>.json.
   llm_ok  llm with every test function that fails on the original code removed (TOGLL
           keeps only correct oracles before measuring strength)
 
@@ -21,6 +21,8 @@ The four subject modules and their developer tests are copied from Stormcloud in
 subjects/ (they need only the standard library and pydantic), so this runs without it.
 
 Usage: python -m ase.togll  -> results/togll.json
+A missing reply is generated from ASE_LLM_URL (an OpenAI-compatible endpoint, default
+http://127.0.0.1:8000/v1) with model ASE_LLM_MODEL.
 """
 
 from __future__ import annotations
@@ -37,6 +39,8 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from urllib.request import Request, urlopen
+
 from ase.mutate import mutants
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,6 +55,10 @@ TARGETS = {
     "evidence": "subjects/tests/test_evidence.py",
 }
 WORKERS = 8
+LLM_URL = os.environ.get("ASE_LLM_URL", "http://127.0.0.1:8000/v1")
+LLM_MODEL = os.environ.get("ASE_LLM_MODEL", "qwen4-35b-a3b-abliterated")
+# Greedy decoding and a fixed seed, so a rerun on the same server build gives the same reply.
+LLM_PARAMS = {"temperature": 0, "seed": 0, "max_tokens": 16384}
 
 
 def _is_literal(node: ast.AST) -> bool:
@@ -133,15 +141,28 @@ def generate_llm_tests(name: str, module_src: str, prefix: str, test_path: str) 
     if cache.exists():
         return cache.read_text()
     prompt = PROMPT.format(name=name, module=module_src, prefix=prefix, test_path=test_path)
-    out = subprocess.run(["claude", "-p", "--model", "haiku"], input=prompt,
-                         capture_output=True, text=True, timeout=600, check=True).stdout
-    m = re.search(r"```python\n(.*?)```", out, re.S)
-    code = m.group(1) if m else out
-    ast.parse(code)
     GEN.mkdir(parents=True, exist_ok=True)
+    (GEN / f"prompt_{name}.md").write_text(prompt)
+    body = {"model": LLM_MODEL, "messages": [{"role": "user", "content": prompt}], **LLM_PARAMS}
+    req = Request(f"{LLM_URL}/chat/completions", data=json.dumps(body).encode(),
+                  headers={"Content-Type": "application/json"})
+    with urlopen(req, timeout=1800) as resp:
+        reply = json.load(resp)
+    out = reply["choices"][0]["message"]["content"]
+    code = extract_code(out)
+    ast.parse(code)
+    (GEN / f"raw_llm_{name}.json").write_text(json.dumps(
+        {"url_model": LLM_MODEL, "params": LLM_PARAMS, "model": reply.get("model"),
+         "server_build": reply.get("system_fingerprint"), "usage": reply.get("usage"),
+         "finish_reason": reply["choices"][0].get("finish_reason"), "content": out}, indent=1))
     cache.write_text(code)
-    (GEN / f"raw_llm_{name}.txt").write_text(out)
     return code
+
+
+def extract_code(reply: str) -> str:
+    """The last ```python block of the reply, or the whole reply if it has none."""
+    blocks = re.findall(r"```python\n(.*?)```", reply, re.S)
+    return blocks[-1] if blocks else reply
 
 
 def test_names(source: str) -> list[str]:

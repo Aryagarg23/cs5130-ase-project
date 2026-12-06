@@ -79,7 +79,8 @@ def analyze_pr(rec: dict, history: set[str]) -> dict | None:
     if not failing or len(tests) < 50:
         return None
     changed = set(rec["changed"])
-    row = {"pr": rec["pr"], "subject": rec["subject"], "tests": len(tests),
+    row = {"pr": rec["pr"], "subject": rec["subject"], "collected": len(rec["head_results"]),
+           "tests": len(tests),
            "fault_revealing": len(failing), "suite_seconds": round(sum(costs.values()), 2),
            "fault_revealing_in_changed_test_files":
                sum(test_file(t) in changed for t in failing)}

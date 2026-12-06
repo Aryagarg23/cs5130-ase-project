@@ -1,0 +1,20 @@
+{
+ "url_model": "qwen4-35b-a3b-abliterated",
+ "params": {
+  "temperature": 0,
+  "seed": 0,
+  "max_tokens": 16384
+ },
+ "model": "qwen4-35b-a3b-abliterated",
+ "server_build": "b13186-d3178706c",
+ "usage": {
+  "completion_tokens": 782,
+  "prompt_tokens": 2281,
+  "total_tokens": 3063,
+  "prompt_tokens_details": {
+   "cached_tokens": 13
+  }
+ },
+ "finish_reason": "stop",
+ "content": "```python\nfrom __future__ import annotations\nimport pytest\nfrom stormcloud.evidence import BundleMemberEvidence, EvidenceSpan, assemble_bundle_evidence, assemble_signal_evidence, content_addressed_key, validate_span\n\ndef span(*, id: str, source_id: str, start: int, end: int, text: str, origin: str='human'):\n    return EvidenceSpan(id=id, source_id=source_id, source_kind='document', start=start, end=end, text=text, origin=origin)\n\ndef test_exact_span_must_match_source_text_and_offsets() -> None:\n    source_id = 'document:doc-1'\n    valid = span(id='h1', source_id=source_id, start=6, end=11, text='world')\n    validate_span(valid, {source_id: 'hello world'})\n    with pytest.raises(ValueError):\n        validate_span(valid.model_copy(update={'text': 'WORLD'}), {source_id: 'hello world'})\n    with pytest.raises(ValueError):\n        validate_span(valid.model_copy(update={'end': 12}), {source_id: 'hello world'})\n\ndef test_signal_evidence_is_deterministic_and_excludes_inactive_spans() -> None:\n    source_id = 'document:doc-1'\n    active = span(id='b', source_id=source_id, start=6, end=11, text='world')\n    suppressed = span(id='a', source_id=source_id, start=0, end=5, text='hello').model_copy(update={'suppressed': True})\n    kwargs = {'signal_id': 'sig-1', 'description_verbatim': 'Research note', 'document_id': 'doc-1', 'document_text': 'hello world', 'human_highlights': [active, suppressed]}\n    first = assemble_signal_evidence(**kwargs)\n    second = assemble_signal_evidence(**kwargs)\n    assert first.content_sha256 == second.content_sha256\n    assert first.object_key == second.object_key\n    assert \"RESEARCHER DESCRIPTION\\nResearch note\" in first.evidence_text\n    assert \"world\" in first.evidence_text\n    assert [item['id'] for item in first.manifest['active_spans']] == ['b']\n\ndef test_bundle_evidence_preserves_explicit_position_order() -> None:\n    members = [BundleMemberEvidence(signal_id='sig-2', evidence_version_id='ev-2', evidence_text='second', position=1), BundleMemberEvidence(signal_id='sig-1', evidence_version_id='ev-1', evidence_text='first', position=0)]\n    result = assemble_bundle_evidence(bundle_id='bundle-1', members=members, ordered=True)\n    assert result.evidence_text.index('sig-1') < result.evidence_text.index('sig-2')\n    assert [member['signal_id'] for member in result.manifest['members']] == ['sig-1', 'sig-2']\n    assert result.manifest['ordered'] is True\n\ndef test_bundle_requires_usable_evidence_for_every_member() -> None:\n    with pytest.raises(ValueError):\n        assemble_bundle_evidence(bundle_id='bundle-1', members=[BundleMemberEvidence(signal_id='sig-1', evidence_version_id='ev-1', evidence_text=' ', position=0)])\n\ndef test_content_addressed_key_is_stable_and_namespace_safe() -> None:\n    first = content_addressed_key('/raw/source/', b'same bytes')\n    second = content_addressed_key('raw/source', b'same bytes')\n    assert first == second\n    assert first.startswith('raw/source/sha256/')\n```"
+}

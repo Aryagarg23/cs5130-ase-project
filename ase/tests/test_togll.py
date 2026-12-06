@@ -3,10 +3,12 @@
 and make the generated oracles look stronger than they are."""
 
 import ast
+import json
 from collections import Counter
 from pathlib import Path
 
-from ase.togll import TARGETS, count_oracles, drop_tests, strip_oracles
+from ase.togll import (LLM_MODEL, LLM_PARAMS, TARGETS, count_oracles, drop_tests,
+                       extract_code, strip_oracles)
 
 
 def test_compare_keeps_only_the_subject():
@@ -64,3 +66,22 @@ def test_generated_oracles_call_the_code_under_test_exactly_as_the_prefix_does()
                     if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("stormcloud")
                     for a in n.names}
         assert _module_calls(llm, imported) == _module_calls(prefix, imported), name
+
+
+def test_extract_code_takes_the_last_python_block():
+    # A model may show a draft before the final file; the final file is the answer.
+    reply = "draft:\n```python\na = 1\n```\nfinal:\n```python\nb = 2\n```\n"
+    assert extract_code(reply) == "b = 2\n"
+    assert extract_code("x = 3\n") == "x = 3\n"
+
+
+def test_cached_replies_are_the_local_models_unedited_output():
+    # The comparison is only honest if test_llm_*.py is exactly what the model returned,
+    # from the model and greedy settings the report names, with no hand edits.
+    gen = Path(__file__).resolve().parents[2] / "togll_generated"
+    for name in TARGETS:
+        raw = json.loads((gen / f"raw_llm_{name}.json").read_text())
+        assert raw["model"] == LLM_MODEL, name
+        assert raw["params"] == LLM_PARAMS and LLM_PARAMS["temperature"] == 0, name
+        assert raw["finish_reason"] == "stop", name
+        assert extract_code(raw["content"]) == (gen / f"test_llm_{name}.py").read_text(), name

@@ -1,0 +1,74 @@
+% Pipeline diagrams for the slides. \input from slides.tex (needs tikz).
+\tikzset{
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize,
+              inner sep=3pt, minimum height=0.9cm, text width=#1},
+  box/.default=2.3cm,
+  data/.style={box=#1, fill=black!6},
+  data/.default=2.3cm,
+  step/.style={box=#1, fill=white, very thick},
+  step/.default=2.3cm,
+  llm/.style={box=#1, fill=orange!20, very thick},
+  llm/.default=2.3cm,
+  arr/.style={-{Stealth[length=5pt]}, thick},
+  lab/.style={font=\scriptsize, midway, fill=white, inner sep=1pt},
+}
+
+\newcommand{\TogllDiagram}{%
+\begin{tikzpicture}
+  \node[data] (dev) at (0,0) {my test file\\\scriptsize\texttt{subjects/tests/}};
+  \node[step] (strip) at (3.2,0) {\textbf{strip}\\\scriptsize AST transformer};
+  \node[data] (prefix) at (6.4,0) {prefix file\\\scriptsize calls, no checks};
+  \node[data=3.0cm] (mod) at (6.4,-1.7) {module source\\\scriptsize\texttt{subjects/stormcloud/}};
+  \node[llm=2.6cm] (llm) at (9.8,-0.85) {\textbf{Qwen4-35B-A3B}\\\scriptsize llama.cpp, my GPU\\\scriptsize temp 0, seed 0};
+  \node[data] (gen) at (13.2,-0.85) {LLM test file};
+  \node[step] (filter) at (13.2,-2.6) {\textbf{filter}\\\scriptsize run on correct code};
+  \node[data] (ok) at (13.2,-4.3) {LLM tests\\\scriptsize wrong ones removed};
+  \node[step] (mut) at (6.4,-3.4) {\textbf{mutate}\\\scriptsize 8 operators};
+  \node[data] (muts) at (6.4,-5.0) {\NMut{} mutants\\\scriptsize one change each};
+  \node[step=2.8cm] (run) at (9.8,-6.4) {\textbf{run 4 test files}\\\scriptsize on every mutant};
+  \node[data=2.8cm] (res) at (9.8,-7.9) {kill matrix\\\scriptsize\texttt{results/togll.json}};
+  \draw[arr] (dev) -- (strip);
+  \draw[arr] (strip) -- (prefix);
+  \draw[arr] (prefix.east) -- (llm.north west);
+  \draw[arr] (mod.east) -- (llm.south west);
+  \draw[arr] (llm) -- (gen);
+  \draw[arr] (gen) -- (filter);
+  \draw[arr] (filter) -- (ok);
+  \draw[arr] (mod) -- (mut);
+  \draw[arr] (mut) -- (muts);
+  \draw[arr] (muts.east) -| (run.north);
+  \draw[arr] (ok.south) |- (run.east);
+  \draw[arr] (dev.south) |- (run.west);
+  \draw[arr] (run) -- (res);
+  \node[font=\scriptsize, align=left, anchor=north west] at (0.2,-6.9) {the 4 test files run on each mutant:\\prefix only (crashes), mine,\\LLM (filtered), mine + LLM};
+\end{tikzpicture}}
+
+\newcommand{\RtpDiagram}{%
+\begin{tikzpicture}
+  \node[data] (pr) at (0,0) {merged PR\\\scriptsize base $B$, head $H$};
+  \node[step=2.6cm] (runh) at (3.4,0.85) {\textbf{run suite on $H$}\\\scriptsize new Postgres};
+  \node[step=2.6cm] (runb) at (3.4,-0.85) {\textbf{run suite on $B$}\\\scriptsize with $H$'s tests};
+  \node[step] (cmp) at (6.8,0) {\textbf{compare}\\\scriptsize pass on $H$, fail on $B$};
+  \node[data=2.6cm] (frs) at (10.2,0) {fault-revealing tests,\\\scriptsize test times};
+  \node[data] (src) at (0,-2.9) {source diff,\\test files};
+  \node[step] (red) at (3.4,-2.9) {\textbf{redact}\\\scriptsize keyed hashes};
+  \node[data=2.6cm] (tok) at (6.8,-2.9) {hashed tokens\\\tiny\texttt{data/prioritization/}};
+  \node[step=2.6cm] (ord) at (10.2,-2.9) {\textbf{6 orders}\\\scriptsize random, file, changed,\\\scriptsize IR, IR/time, history};
+  \node[step] (apfdc) at (13.6,-1.45) {\textbf{APFDc}\\\scriptsize per PR, per order};
+  \node[data=2.6cm] (res) at (13.6,-3.3) {\texttt{results/rtp.json}};
+  \draw[arr] (pr.east) -- (runh.west);
+  \draw[arr] (pr.east) -- (runb.west);
+  \draw[arr] (runh.east) -- (cmp.north west);
+  \draw[arr] (runb.east) -- (cmp.south west);
+  \draw[arr] (cmp) -- (frs);
+  \draw[arr] (pr) -- (src);
+  \draw[arr] (src) -- (red);
+  \draw[arr] (red) -- (tok);
+  \draw[arr] (tok) -- (ord);
+  \draw[arr] (ord.east) -- (apfdc.south west);
+  \draw[arr] (frs.east) -- (apfdc.north west);
+  \draw[arr] (apfdc) -- (res);
+  \draw[dashed, black!50] (-1.4,1.6) rectangle (8.3,-1.6);
+  \node[font=\scriptsize, black!60, anchor=south west] at (-1.4,1.6) {private: runs inside Stormcloud (\texttt{ase/collect.py})};
+  \node[font=\scriptsize, black!60, anchor=north west] at (-1.4,-3.75) {public: re-runs from this repo (\texttt{ase/rtp.py})};
+\end{tikzpicture}}
