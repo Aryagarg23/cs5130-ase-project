@@ -8,7 +8,8 @@ This is a **replication with adaptation** of two papers from the class reading l
 2. **Revisiting Test-Case Prioritization on Long-Running Test Suites** (Cheng et al., ISSTA 2024). Which test order finds failures first? I make faults from 8 merged pull requests and score 6 orders with APFDc.
 
 - Report (3 pages): [`report/report.pdf`](report/report.pdf)
-- Slides: [`slides/slides.pdf`](slides/slides.pdf), talk script: [`slides/script.md`](slides/script.md)
+- Slides: [`slides/slides.pdf`](slides/slides.pdf)
+- Video (about 20 minutes): [`video/presentation.mp4`](video/presentation.mp4)
 
 ## Setup
 
@@ -55,7 +56,8 @@ data/prioritization/
   sample.json     the random sample (65 eligible PRs, seed 7, 20 picked)
 results/          togll.json, rtp.json
 report/           report.tex, numbers.tex, tab_ops.tex, tab_prs.tex, figs/ (all but report.tex generated)
-slides/           slides.tex, diagrams.tex (TikZ pipeline diagrams), script.md
+slides/           slides.tex, diagrams.tex (TikZ pipeline diagrams)
+video/            presentation.mp4
 ```
 
 ## Which experiments were reproduced
